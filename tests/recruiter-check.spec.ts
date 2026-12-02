@@ -141,3 +141,28 @@ test("does not invent gaps from nested work or exactly six months off", () => {
   timeline[1].dates = "2017 to 2018";
   expect(gapIds()).toEqual([]);
 });
+
+test("a finished export offers the optional subscriber exercise in a separate tab", async ({ page, context }) => {
+  test.skip(process.env.NEXT_PUBLIC_CV_EXERCISE_ENABLED !== "true", "Exercise feature is off in this build");
+  await page.addInitScript((state) => {
+    localStorage.setItem("inspireambitions-cv-state", JSON.stringify({ version: 8, state, savedAt: new Date().toISOString() }));
+    localStorage.setItem("ia-cv-download-email-unlocked", "fictional@example.test");
+  }, draft);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Download my CV" }).click();
+  const exercise = page.getByRole("button", { name: /Continue to Muqabala/ });
+  await expect(exercise).toHaveCount(0);
+  const exported = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Word (if a company wants to edit it)" }).click();
+  await exported;
+  await expect(exercise).toBeVisible();
+  await expect(page.getByText(/sign in to Muqabala with your subscriber email/)).toBeVisible();
+  const post = context.waitForEvent("request", request => request.url().endsWith("/api/cv-exercise"));
+  const tab = context.waitForEvent("page");
+  await exercise.click();
+  const request = await post;
+  expect(request.method()).toBe("POST");
+  expect(request.postData() || "").toBe("");
+  await (await tab).close();
+  await expect(page.getByRole("button", { name: "Word (if a company wants to edit it)" })).toBeEnabled();
+});
