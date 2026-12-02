@@ -52,6 +52,7 @@ jobs:
       NEXT_PUBLIC_CV_EXERCISE_ENABLED: "true"
       CV_EXERCISE_RELAY_SECRET: "synthetic-ci-only-cv-exercise-signature"
       CV_EXERCISE_PREVIEW_ORIGIN: "http://127.0.0.1:3216"
+      CV_EXERCISE_LOCAL_ORIGIN: "http://127.0.0.1:3215"
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

@@ -23,6 +23,9 @@ export async function POST(request: Request) {
   if (process.env.VERCEL_ENV === "production") trusted.add("https://cv.inspireambitions.com");
   if (process.env.VERCEL_URL) trusted.add(`https://${process.env.VERCEL_URL}`);
   if (process.env.VERCEL_BRANCH_URL) trusted.add(`https://${process.env.VERCEL_BRANCH_URL}`);
+  // Standalone Next.js may expose its internal hostname rather than the browser's loopback URL.
+  const localOrigin = process.env.CV_EXERCISE_LOCAL_ORIGIN;
+  if (!process.env.VERCEL && localOrigin && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(localOrigin)) trusted.add(localOrigin);
   if (!caller || !trusted.has(caller)) return new Response(null, { status: 403, headers });
   const secret = process.env.CV_EXERCISE_RELAY_SECRET;
   const destination = exerciseOrigin();

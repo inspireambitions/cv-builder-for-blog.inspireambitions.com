@@ -17,6 +17,12 @@ test("only the voluntary same-origin action can issue an address-free exercise h
   process.env.CV_EXERCISE_PREVIEW_ORIGIN = "https://muqabala-fixture-inspire14.vercel.app";
   const response = await POST(request());
   assert.equal(response.status, 303);
+  process.env.CV_EXERCISE_LOCAL_ORIGIN = "http://127.0.0.1:3215";
+  assert.equal((await POST(request("http://127.0.0.1:3215"))).status, 303);
+  process.env.VERCEL = "1";
+  assert.equal((await POST(request("http://127.0.0.1:3215"))).status, 403);
+  delete process.env.VERCEL;
+  delete process.env.CV_EXERCISE_LOCAL_ORIGIN;
   assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   const target = new URL(response.headers.get("location"));
   assert.equal(target.origin, process.env.CV_EXERCISE_PREVIEW_ORIGIN);
