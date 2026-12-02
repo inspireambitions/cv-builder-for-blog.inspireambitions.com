@@ -163,6 +163,11 @@ test("a finished export offers the optional subscriber exercise in a separate ta
   const request = await post;
   expect(request.method()).toBe("POST");
   expect(request.postData() || "").toBe("");
+  const response = await request.response();
+  expect(response?.status()).toBe(303);
+  const handoff = new URL((await response!.allHeaders()).location);
+  expect(handoff.pathname).toBe("/cv-exercise/start");
+  expect([...handoff.searchParams.keys()]).toEqual(["intent"]);
   await (await tab).close();
   await expect(page.getByRole("button", { name: "Word (if a company wants to edit it)" })).toBeEnabled();
 });

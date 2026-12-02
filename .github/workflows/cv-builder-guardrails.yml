@@ -49,6 +49,9 @@ jobs:
       NEXT_PUBLIC_POSTHOG_ENABLED: "true"
       NEXT_PUBLIC_TALK_MODE: "true"
       NEXT_PUBLIC_PREVIEW_DRAFT_LOCALES: "true"
+      NEXT_PUBLIC_CV_EXERCISE_ENABLED: "true"
+      CV_EXERCISE_RELAY_SECRET: "synthetic-ci-only-cv-exercise-signature"
+      CV_EXERCISE_PREVIEW_ORIGIN: "http://127.0.0.1:3216"
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -56,6 +59,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node --experimental-strip-types --test scripts/cv-exercise.test.mjs
       - run: npm run lint
       - run: npm run check:free
       - run: npm run check:plain
