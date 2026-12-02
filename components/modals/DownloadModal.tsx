@@ -41,6 +41,7 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
   const [email, setEmail] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [atsReport, setAtsReport] = useState<AtsReport | null>(null);
+  const [exported, setExported] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [emailStatus, setEmailStatus] = useState<
     "idle" | "loading" | "unlocked" | "error"
@@ -158,6 +159,7 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
           await wait(500 * tryNumber);
         }
       }
+      setExported(true);
       trackToolEvent("cv_download_completed", { format });
       trackToolEvent("cv_exported", { format });
       if (!localStorage.getItem(REVIEW_PROMPT_KEY)) {
@@ -386,6 +388,16 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
             </button>
           )}
         </div>
+        )}
+
+        {exported && process.env.NEXT_PUBLIC_CV_EXERCISE_ENABLED === "true" && (
+          <section className="mt-5 rounded-xl border border-gold-200 p-4" aria-labelledby="cv-exercise-title">
+            <h3 id="cv-exercise-title" className="font-semibold text-gray-950">{t("export.exerciseTitle")}</h3>
+            <p className="mt-1 text-sm leading-6 text-gray-700">{t("export.exerciseNote")}</p>
+            <form method="post" action="/api/cv-exercise" target="_blank" rel="noopener">
+              <button className="mt-2 min-h-12 rounded-lg px-3 font-semibold text-accent underline" type="submit">{t("export.exerciseButton")}</button>
+            </form>
+          </section>
         )}
 
         {showReview && (
