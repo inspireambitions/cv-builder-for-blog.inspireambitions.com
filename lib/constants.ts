@@ -40,6 +40,16 @@ export const TEMPLATE_INFO = [
   { key: "stack" as const, name: "Stack", desc: "Technology roles, with skills and projects surfaced early.", color: "bg-zinc-900" },
   { key: "move" as const, name: "Move", desc: "Logistics and retail, with licences, systems and availability.", color: "bg-orange-900" },
   { key: "corner" as const, name: "Corner", desc: "Executive and management CV with board-level authority.", color: "bg-stone-900" },
+  { key: "plain" as const, name: "Minimal", desc: "Minimal, black and white", color: "bg-slate-800" },
+  { key: "campus" as const, name: "Graduate", desc: "Education first for new graduates", color: "bg-slate-800" },
+  { key: "pivot" as const, name: "Skills First", desc: "Transferable skills before job history", color: "bg-slate-800" },
+  { key: "bridge" as const, name: "Hybrid", desc: "Skills on the left and experience alongside", color: "bg-slate-800" },
+  { key: "chronicle" as const, name: "Timeline", desc: "Career progression with a timeline", color: "bg-slate-800" },
+  { key: "studio" as const, name: "Portfolio", desc: "Selected projects before work history", color: "bg-slate-800" },
+  { key: "scholar" as const, name: "Academic", desc: "Education and publications first", color: "bg-slate-800" },
+  { key: "portrait" as const, name: "Portrait", desc: "Photo and a contrasting skills column", color: "bg-slate-800" },
+  { key: "brief" as const, name: "Compact", desc: "Shorter gaps for detailed work histories", color: "bg-slate-800" },
+  { key: "folio" as const, name: "Editorial", desc: "Achievements before work history", color: "bg-slate-800" },
 ] as const;
 
 export const PRICES = {

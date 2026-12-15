@@ -13,11 +13,11 @@ async function openDesignStep(page: import("@playwright/test").Page) {
   await expect(page.getByRole("heading", { name: "Choose your CV design", exact: true })).toBeVisible();
 }
 
-test("all ten templates remain available", async ({ page }) => {
+test("all twenty templates remain available", async ({ page }) => {
   await openDesignStep(page);
   const showAll = page.getByRole("button", { name: "See all CV designs" });
   if (await showAll.isVisible()) await showAll.click();
-  for (const name of ["Clear", "Classic GCC", "Site", "Service", "Care", "Ledger", "Crew", "Stack", "Move", "Corner"]) await expect(page.getByRole("button", { name: new RegExp(name) })).toBeVisible();
+  for (const name of ["Clear", "Classic GCC", "Site", "Service", "Care", "Ledger", "Crew", "Stack", "Move", "Corner", "Minimal", "Graduate", "Skills First", "Hybrid", "Timeline", "Portfolio", "Academic", "Portrait", "Compact", "Editorial"]) await expect(page.getByRole("button").filter({ has: page.getByRole("heading", {name, exact:true}) })).toBeVisible();
 });
 
 test("Clear renders a centred, photo-free, single-column document", async ({ page }) => {

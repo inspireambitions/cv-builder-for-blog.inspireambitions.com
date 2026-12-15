@@ -3,6 +3,9 @@ import type { TemplateType } from "./types";
 export function recommendTemplateForTitle(value: string): TemplateType {
   const title = value.toLowerCase();
 
+  if (/\b(intern|graduate|student|trainee)\b/.test(title)) return "campus";
+  if (/\b(professor|lecturer|researcher)\b/.test(title)) return "scholar";
+  if (/\b(designer|photographer|illustrator)\b/.test(title)) return "studio";
   if (
     /cruise|steward|galley|kitchen|hotel|hospitality|housekeep|room attendant|restaurant|food|guest/.test(
       title

@@ -31,7 +31,7 @@ try {
     (buildManifest.rootMainFiles || []).forEach((file) => routeFiles.add(file));
 
     const source = await readFile(appClientManifestPath, "utf8");
-    const marker = 'globalThis.__RSC_MANIFEST["/page"] = ';
+    const marker = source.includes('globalThis.__RSC_MANIFEST["/page"]=') ? 'globalThis.__RSC_MANIFEST["/page"]=' : 'globalThis.__RSC_MANIFEST["/page"] = ';
     const start = source.indexOf(marker);
     if (start < 0) throw new Error("Root route client manifest was not found.");
     const routeManifest = JSON.parse(source.slice(start + marker.length).trim().replace(/;$/, ""));
