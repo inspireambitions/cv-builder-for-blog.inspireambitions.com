@@ -10,6 +10,16 @@ import { recommendTemplateForTitle } from "@/lib/template-recommendation";
 
 const photoRules: Record<TemplateType, string> = {
   "ats-clean": "design.photoHidden",
+  plain: "design.photoHidden",
+  campus: "design.photoHidden",
+  pivot: "design.photoHidden",
+  bridge: "design.photoOptional",
+  chronicle: "design.photoHidden",
+  studio: "design.photoOptional",
+  scholar: "design.photoHidden",
+  portrait: "design.photoProminent",
+  brief: "design.photoHidden",
+  folio: "design.photoOptional",
   classic: "design.photoOptional",
   site: "design.photoHidden",
   service: "design.photoProminent",
@@ -54,14 +64,14 @@ export default function StepTemplate() {
             <button
               key={tpl.key}
               onClick={() => updateField({ template: tpl.key as TemplateType, templateConfirmed: true })}
-              className={`${index > 0 && !showAll ? "hidden md:block" : "block"} relative overflow-hidden rounded-lg border bg-white text-start shadow-rest transition-all ${
+              className={`${index > 0 && !selected && !showAll ? "hidden md:block" : "block"} relative overflow-hidden rounded-lg border bg-white text-start shadow-rest transition-all ${
                 selected
                   ? "border-gold-600 ring-2 ring-gold-600 ring-offset-2"
                   : "border-gray-200 hover:-translate-y-0.5 hover:border-gold-600 hover:shadow-raised"
               }`}
               aria-pressed={selected}
             >
-              <div className="h-[280px] overflow-hidden bg-gray-100 p-3">
+              <div className="h-[306px] overflow-hidden bg-gray-100 p-3 pt-12">
                 <div className="h-[390px] overflow-hidden border border-gray-200 shadow-rest">
                   <TemplatePreview template={tpl.key} />
                 </div>

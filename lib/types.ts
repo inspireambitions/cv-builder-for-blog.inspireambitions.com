@@ -155,6 +155,16 @@ export type TemplateType =
   | "crew"
   | "stack"
   | "move"
+  | "plain"
+  | "campus"
+  | "pivot"
+  | "bridge"
+  | "chronicle"
+  | "studio"
+  | "scholar"
+  | "portrait"
+  | "brief"
+  | "folio"
   | "corner";
 export type CVLanguage = "en" | "ar";
 export type GeoType = "gulf" | "global";

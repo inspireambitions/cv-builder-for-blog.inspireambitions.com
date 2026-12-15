@@ -1,5 +1,7 @@
 "use client";
 
+import { TEMPLATE_CONFIG } from "./template-config";
+
 import {
   createContext,
   useContext,
@@ -59,10 +61,9 @@ function normalizeState(value: unknown, sourceVersion = STORAGE_VERSION): CVStat
     cre: "service",
   };
   const incomingTemplate = typeof incoming.template === "string" ? incoming.template : "";
-  const validTemplates: CVState["template"][] = ["ats-clean", "classic", "site", "service", "care", "ledger", "crew", "stack", "move", "corner"];
-  const template = validTemplates.includes(incomingTemplate as CVState["template"])
+  const template = Object.hasOwn(TEMPLATE_CONFIG, incomingTemplate)
     ? incomingTemplate as CVState["template"]
-    : legacyTemplateMap[incomingTemplate] ?? defaultCVState.template;
+    : Object.hasOwn(legacyTemplateMap, incomingTemplate) ? legacyTemplateMap[incomingTemplate] : defaultCVState.template;
 
   return {
     ...defaultCVState,

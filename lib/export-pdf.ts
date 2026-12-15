@@ -5,7 +5,7 @@ import type { CVState } from "./types";
 import type { ExportOptions } from "./export-options";
 import { isRecruiterReady } from "./export-options";
 import { cvContactParts, finishCV } from "./cv-finish";
-import { SECTION_LABELS, TEMPLATE_CONFIG } from "./template-config";
+import { SECTION_LABELS, TEMPLATE_CONFIG, orderedSections, type Section } from "./template-config";
 import { BULLET_GAP_PT, JOB_GAP_PT, MM_PER_POINT, chooseBodyLayout, contactLines, packPages, type BodyLayout } from "./cv-page-layout";
 import {
   formatSectorCredential,
@@ -72,6 +72,8 @@ export async function buildPDF(draft: CVState, options: ExportOptions = {}, load
   const recruiterReady = isRecruiterReady(options);
   const config = TEMPLATE_CONFIG[cv.template];
   const colour = config.accent;
+  const style = recruiterReady ? config.layout : undefined;
+  const headAlign = style && !["education","publications","achievements"].includes(style) ? (rtl ? "right" : "left") : "center";
   let firstPageInset = 0;
   type RowOptions = {
       size?: number;
@@ -86,11 +88,17 @@ export async function buildPDF(draft: CVState, options: ExportOptions = {}, load
       contact?: boolean;
   };
   const rows: { text: string; options: RowOptions }[] = [];
+  const sections = new Map<Section, typeof rows>();
+  let group = rows;
   function writeLines(text: string, options: RowOptions = {}) {
-    if (text.trim()) rows.push({ text, options });
+    if (text.trim()) group.push({ text, options });
   }
 
   function sectionHeading(text: string) {
+    const key = (Object.keys(labels) as Section[]).find(k => labels[k] === text);
+    if (!key) throw new Error("Unknown CV section");
+    group = [];
+    sections.set(key, group);
     writeLines(text.toUpperCase(), {
       size: 11, style: "bold", color: colour, heading: true, keepWithNext: true,
     });
@@ -106,16 +114,17 @@ export async function buildPDF(draft: CVState, options: ExportOptions = {}, load
   }
 
   writeLines(cv.personal.name, {
-    size: 20,
+    size: style === "compact" ? 16 : style === "achievements" ? 23 : 20,
+    color: style ? colour : undefined,
     style: "bold",
-    align: "center",
+    align: headAlign,
     after: 1, keepWithNext: true,
   });
 
   writeLines(cv.personal.title, {
     size: 12,
     color: [85, 85, 85],
-    align: "center",
+    align: headAlign,
     after: 1, keepWithNext: true,
   });
 
@@ -125,7 +134,7 @@ export async function buildPDF(draft: CVState, options: ExportOptions = {}, load
       pdf.setFont(arabicLoaded && arabic.test(text) ? "amiri" : "helvetica", "normal");
       return pdf.getTextWidth(text);
     }, maxWidth)) {
-      writeLines(line, { size: 9.5, color, align: "center", contact: true });
+      writeLines(line, { size: 9.5, color, align: headAlign, contact: true });
     }
   }
   writeContact(cvContactParts(cv), "#505050");
@@ -254,6 +263,8 @@ export async function buildPDF(draft: CVState, options: ExportOptions = {}, load
     for (const value of values) writeLines(value.filter(Boolean).join(" | "));
   }
 
+  rows.push(...orderedSections(sections, style).flat());
+
   function measure(layout: BodyLayout) {
     let section = 0;
     return rows.flatMap(({ text, options }) => {
@@ -269,7 +280,7 @@ export async function buildPDF(draft: CVState, options: ExportOptions = {}, load
       }
       const indent = options.bullet ? 4 : 0;
       const lines: string[] = options.contact ? [text] : pdf.splitTextToSize(text, maxWidth - indent);
-      const before = options.heading ? (section++ ? layout.sectionGap * MM_PER_POINT : 2) : options.before ?? 0;
+      const before = options.heading ? (section++ ? (recruiterReady && config.layout === "compact" ? 8 : layout.sectionGap) * MM_PER_POINT : 2) : options.before ?? 0;
       const lineHeight = size * MM_PER_POINT * layout.leading;
       return lines.map((line, index) => {
         const first = index === 0;
@@ -296,6 +307,11 @@ export async function buildPDF(draft: CVState, options: ExportOptions = {}, load
   const pageFills: number[] = [];
   for (const [index, page] of pages.entries()) {
     if (index) pdf.addPage();
+    if (style === "timeline") {
+      pdf.setDrawColor(colour);
+      const x = rtl ? pageWidth - 13 : 13;
+      pdf.line(x, marginY, x, pageHeight - marginY);
+    }
     let y = marginY + (index === 0 ? firstPageInset : 0);
     for (const row of page) {
       const baseline = y + row.top + row.size * MM_PER_POINT;

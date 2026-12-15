@@ -291,7 +291,7 @@ async function assertPDFGeometry(blob: Blob, expectedName: string, phone: string
   }
 }
 
-function checkCoreSectionOrder(text: string, cv: CVState) {
+function checkCoreSectionOrder(text: string, cv: CVState, preview = false) {
   const labels = SECTION_LABELS[cv.cvLanguage];
   const sections = [
     cv.summary.trim() && labels.summary,
@@ -300,6 +300,13 @@ function checkCoreSectionOrder(text: string, cv: CVState) {
     cv.skills.length > 0 && labels.skills,
     cv.languages.some((entry) => entry.language) && labels.languages,
   ].flatMap((section) => section ? [section] : []);
+  if (preview) {
+    const first = {campus: labels.education, scholar: labels.education, pivot: labels.skills}[cv.template as "campus" | "scholar" | "pivot"];
+    if (first && sections.includes(first)) {
+      sections.splice(sections.indexOf(first), 1);
+      sections.splice(cv.summary.trim() ? 1 : 0, 0, first);
+    }
+  }
   let index = -1;
   for (const section of sections) {
     const next = text.toLowerCase().indexOf(section.toLowerCase(), index + 1);
@@ -329,7 +336,7 @@ test("canonical ATS text matches all 20 reviewed snapshots", async ({}, testInfo
 
 for (const file of fixtureFiles) {
   const person = JSON.parse(readFileSync(`${fixtureDir}/${file}`, "utf8")) as Person;
-  test(`finished preview and text downloads agree for ${person.personal.name} across ten designs`, async ({ page }) => {
+  test(`finished preview and text downloads agree for ${person.personal.name} across all designs`, async ({ page }) => {
     test.setTimeout(150_000);
     await page.clock.setFixedTime(reference);
     await page.goto("/");
@@ -340,12 +347,17 @@ for (const file of fixtureFiles) {
       const findings = checkCV(cv, reference);
       expect(draft).toEqual(before);
       expect(finishCV(cv, reference).cv).toEqual(cv);
+      // Seed after the old document's unload save has completed.
+      await page.goto("/why-free");
       await page.evaluate((state) => {
+        localStorage.removeItem("inspireambitions-cv-active-draft-id");
+        localStorage.removeItem("inspireambitions-cv-drafts");
         localStorage.setItem("inspireambitions-cv-state", JSON.stringify({ version: 7, savedAt: new Date().toISOString(), state }));
       }, draft);
-      await page.reload();
+      await page.goto("/");
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       const paper = await openPreview(page);
+      await expect(paper).toHaveAttribute("data-template", key);
       const previewContent = flat(await paper.innerText());
       const pdf = await buildPDF(draft, { asOf: reference }, fonts);
       const word = await buildWord(draft, { asOf: reference });
@@ -358,9 +370,9 @@ for (const file of fixtureFiles) {
       expect((wordMarkup.value.match(/<li>/g) ?? []).length, key).toBe(expectedBullets.length);
       await expect(paper.locator("article ul > li")).toHaveCount(expectedBullets.length);
       expect(pdf.needsUnicodeRendering).toBe(false);
-      for (const output of [previewContent, pdfContent, wordContent]) {
+      for (const [channel, output] of [previewContent, pdfContent, wordContent].entries()) {
         expect(findBannedCVPhrase(output), key).toBeUndefined();
-        checkCoreSectionOrder(output, cv);
+        checkCoreSectionOrder(output, cv, channel === 0);
         expect(output, key).toContain(cv.personal.title);
         expect(output, key).toContain(cv.summary);
         if (cv.personal.phone) expect(output, key).toContain(cv.personal.phone);
@@ -509,4 +521,48 @@ test("an unchecked promotion becomes a claim only after the candidate selects it
   await page.keyboard.press("Space");
   await expect(promotion).toBeChecked();
   await expect(await openPreview(page)).toContainText("Promoted from Waitress to Reservation Agent in 2025.");
+});
+
+test("recruiter files preserve the chosen emphasis and real preview across all twenty designs", async ({page}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-1440", "Shared export code");
+  test.setTimeout(120_000);
+  const lead: Partial<Record<TemplateType,string>> = {
+    campus:"Education", pivot:"Skills", studio:"Selected Projects", scholar:"Publications, Media & Speaking", folio:"Achievements & Awards",
+  };
+  const reviewDir = process.env.CV_REVIEW_DIR;
+  for (const key of Object.keys(TEMPLATE_CONFIG) as TemplateType[]) {
+    const draft = draftFor(person1, key);
+    draft.projects = [{id:"p",name:"Guest handover",description:"Redesigned shift notes.",outcomes:"Tested with the front desk team.",url:""}];
+    draft.publications = [{id:"j",title:"Hotel reservations",outlet:"Training journal",date:"2024",url:""}];
+    draft.achievements = [{id:"a",title:"Guest service award",body:"Recognised for guest care.",awardingBody:"City Hotel",year:"2025"}];
+    const pdf = await buildPDF(draft,{mode:"recruiter",asOf:reference},fonts);
+    const word = await buildWord(draft,{mode:"recruiter",asOf:reference});
+    const bytes = Buffer.from(await word.blob.arrayBuffer());
+    const target = lead[key];
+    for (const raw of [await pdfText(pdf.blob),(await mammoth.extractRawText({buffer:bytes})).value]) {
+      const text = flat(raw).toLowerCase();
+      expect(text).toContain("guest handover");
+      expect(text).toContain("hotel reservations");
+      expect(text).toContain("guest service award");
+      if (target) {
+        expect(text).toContain(target.toLowerCase());
+        expect(text.indexOf(target.toLowerCase())).toBeLessThan(text.indexOf("work experience"));
+      }
+    }
+    if (reviewDir && TEMPLATE_CONFIG[key].layout) {
+      await writeFile(reviewDir+"/"+key+".pdf", Buffer.from(await pdf.blob.arrayBuffer()));
+      await writeFile(reviewDir+"/"+key+".docx",bytes);
+      await page.goto("/why-free");
+      await page.evaluate(state=>{
+        localStorage.clear();
+        localStorage.setItem("inspireambitions-cv-state",JSON.stringify({version:8,savedAt:new Date().toISOString(),state}));
+      },draft);
+      await page.goto("/");
+      await page.getByRole("button",{name:"Continue",exact:true}).click();
+      const paper=await openPreview(page);
+      await expect(paper).toHaveAttribute("data-template",key);
+      await page.evaluate(()=>{const node=document.getElementById("cv-render")!;document.body.replaceChildren(node);});
+      await paper.screenshot({path:reviewDir+"/"+key+".png"});
+    }
+  }
 });

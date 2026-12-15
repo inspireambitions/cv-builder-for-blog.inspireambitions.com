@@ -1,5 +1,5 @@
 import type { CVState } from "@/lib/types";
-import { TEMPLATE_CONFIG } from "@/lib/template-config";
+import { TEMPLATE_CONFIG, leadSections, SECTION_LABELS } from "@/lib/template-config";
 
 type PreviewProps = { template: CVState["template"] };
 
@@ -16,6 +16,37 @@ function Lines() {
 export default function TemplatePreview({ template }: PreviewProps) {
   const config = TEMPLATE_CONFIG[template];
   const sidebar = config.sidebar;
+
+  if (config.layout) {
+    const layout = config.layout;
+    const centered = ["education", "publications", "achievements"].includes(layout);
+    const headings = Array.from(new Set(["summary", ...leadSections(layout), "experience", "education", "skills"] as const));
+    return (
+      <div dir="ltr" lang="en" className="h-full bg-white text-left text-slate-950" aria-hidden="true">
+        <header className="flex items-center gap-2 border-b-2 px-4 py-4" style={{
+          flexDirection: layout === "portrait" ? "row-reverse" : "row",
+          backgroundColor: ["left","projects","skills","portrait"].includes(layout) ? config.soft : "white",
+          textAlign: centered ? "center" : "left", color: config.accent, borderColor: config.accent,
+        }}>
+          <div className="min-w-0 flex-1">
+            <p className={config.heading === "serif" ? "font-serif font-bold" : "font-bold"} style={{ fontSize: layout === "compact" ? 14 : 18 }}>Nadia Rahman</p>
+            <p className="text-[8px]">Regional Operations Leader</p>
+            <p className="mt-1 text-[7px] text-slate-700">Dubai | nadia@example.com</p>
+          </div>
+          {config.photo !== "hidden" && <span className="grid h-10 w-9 place-items-center text-xs text-white" style={{backgroundColor: config.accent, borderRadius: layout === "portrait" ? 2 : 30}}>NR</span>}
+        </header>
+        <div className="flex h-full" style={{flexDirection: layout === "left" ? "row-reverse" : "row"}}>
+          <div className="flex-1 px-4">
+            {headings.map(key => <div key={key} className={layout === "compact" ? "mt-2" : "mt-3"}>
+              <p className="mb-1 border-b text-[8px] font-bold uppercase" style={{color:config.accent}}>{SECTION_LABELS.en[key]}</p>
+              <div style={layout === "timeline" && key === "experience" ? {borderLeft:"2px solid "+config.accent, paddingLeft:6} : undefined}><Lines /></div>
+            </div>)}
+          </div>
+          {sidebar && <div className="w-1/3 p-2 text-[8px]" style={{background:config.soft,color:config.accent}}><b>Skills</b><Lines /><br /><b>Languages</b><Lines /></div>}
+        </div>
+      </div>
+    );
+  }
 
   if (template === "ats-clean") {
     return (
