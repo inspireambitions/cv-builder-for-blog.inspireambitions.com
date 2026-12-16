@@ -1,3 +1,6 @@
+import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
+
 function bridgeSecret() {
   const secret = process.env.IA_CV_EMAIL_BRIDGE_SECRET;
   if (!secret) throw new Error("CV email bridge is not configured");
@@ -15,23 +18,30 @@ function bridgeURL() {
 export async function verifyCVEmailBridge() {
   const response = await fetch(bridgeURL(), {
     headers: { Authorization: `Bearer ${bridgeSecret()}` },
-    cache: "no-store", signal: AbortSignal.timeout(10000),
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000),
   });
   if (!response.ok || (await response.json()).ready !== true) {
     throw new Error("CV email bridge is not ready");
   }
 }
 
-export async function sendCVConfirmation(email: string, firstName: string, format: string) {
+export async function sendCVConfirmation(email: string, firstName: string, format: string, subscribe = false, visitor?: string) {
   const secret = bridgeSecret();
+  // A short-lived key keeps the shared server address from grouping unrelated signups.
+  const visitorKey = subscribe && visitor && isIP(visitor)
+    ? createHmac("sha256", secret).update("cv-desk|" + Math.floor(Date.now() / 600000) + "|" + visitor).digest("hex")
+    : undefined;
   const response = await fetch(bridgeURL(), {
     method: "POST",
     headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, firstName, format }),
-    cache: "no-store",
+    body: JSON.stringify({ email, firstName, format, visitorKey, ...(subscribe ? { career_desk_consent: "yes", career_desk_notice: "career-desk-both-2026-12-01" } : {}) }),
+    cache: "no-store", redirect: "error",
     signal: AbortSignal.timeout(20000),
   });
-  if (!response.ok) throw new Error(`CV confirmation returned ${response.status}`);
-  const result = await response.json() as { sent?: boolean };
-  if (result.sent !== true) throw new Error("CV confirmation was not accepted");
+  const result = await response.json() as { sent?: boolean; contactSaved?: boolean; newsletterRequested?: boolean };
+  return {
+    emailSent: response.ok && result.sent === true,
+    contactSaved: result.contactSaved === true,
+    newsletterRequested: subscribe && result.newsletterRequested === true,
+  };
 }

@@ -39,6 +39,7 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
   const [showMoreFormats, setShowMoreFormats] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [email, setEmail] = useState("");
+  const [signup, setSignup] = useState<"idle" | "requested" | "retry">("idle");
   const [notice, setNotice] = useState<string | null>(null);
   const [atsReport, setAtsReport] = useState<AtsReport | null>(null);
   const [showReview, setShowReview] = useState(false);
@@ -51,7 +52,7 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
     const unlockedEmail = localStorage.getItem(DOWNLOAD_GATE_KEY);
     queueMicrotask(() => {
       if (unlockedEmail) {
-        setEmail(unlockedEmail);
+        setEmail("");
         setEmailStatus("unlocked");
       } else {
         setEmailStatus("idle");
@@ -69,6 +70,7 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
       setError(locale === "en" && validation.warning ? validation.warning : t("export.badEmail"));
       return;
     }
+    const careerDesk = new FormData(event.currentTarget).get("careerDesk") === "yes";
     setEmailStatus("loading");
     setError(null);
     setNotice(null);
@@ -78,10 +80,12 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
       const response = await fetch("/api/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, firstName, source: "cv-builder-download-gate", template: state.template, cvLang: state.cvLanguage, uiLang: document.documentElement.lang || "en", format: "pdf_ats" }),
+        body: JSON.stringify({ email, firstName, careerDesk, ...(careerDesk ? { notice: "career-desk-both-2026-12-01" } : {}), format: "pdf_ats" }),
       });
       const result = (await response.json().catch(() => null)) as {
         error?: string;
+        newsletterRequested?: boolean;
+        contactSaved?: boolean;
         warning?: string;
       } | null;
       if (!response.ok) {
@@ -89,10 +93,13 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
           (locale === "en" && result?.error) || t("export.unlockIssue")
         );
       }
-      localStorage.setItem(DOWNLOAD_GATE_KEY, email.toLowerCase().trim());
+      setSignup(careerDesk ? result?.newsletterRequested ? "requested" : "retry" : "idle");
+      if (result?.contactSaved) {
+        try { localStorage.setItem(DOWNLOAD_GATE_KEY, "yes"); } catch { /* Private browsing may block persistence. */ }
+        trackToolEvent("email_captured", { surface: "cv_download_gate", format: "pdf_ats" });
+      }
       setEmailStatus("unlocked");
       setNotice(result?.warning ? (locale === "en" ? result.warning : t("export.emailNotice")) : null);
-      trackToolEvent("email_captured", { surface: "cv_download_gate", format: "pdf_ats" });
       await runDownload("pdf_ats");
     } catch (unlockError) {
       setEmailStatus("error");
@@ -214,6 +221,9 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
           {t(basicMissing === 1 ? "export.missingOne" : "export.missingMany", { count: basicMissing })} {t("export.stillDownload")}
         </p>}
 
+        {signup !== "idle" && <p role="status" className="mt-3 text-sm font-medium text-gray-900">
+          {signup === "requested" ? t("export.confirmDesk") : <a className="underline" href="https://inspireambitions.com/subscribe/" target="_blank" rel="noopener noreferrer">{t("export.retryDesk")}</a>}
+        </p>}
         {error && (
           <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
             {error}
@@ -253,6 +263,10 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
                 autoComplete="email"
                 required
               />
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-gray-800">
+              <input name="careerDesk" type="checkbox" value="yes" disabled={emailStatus === "loading"} className="mt-1 size-5 shrink-0 accent-navy-800" />
+              {t("export.careerDesk")}
             </label>
             <button
               type="submit"
@@ -399,7 +413,8 @@ export default function DownloadModal({ isOpen, onClose, basicMissing }: Downloa
           </div>
         )}
 
-        <p className="mt-6 text-center text-xs text-gray-400">
+        {signup === "idle" && <a className="mt-5 block text-center text-sm font-semibold text-navy-800 underline" href="https://inspireambitions.com/subscribe/" target="_blank" rel="noopener noreferrer">{t("export.deskLink")}</a>}
+        <p className="mt-6 text-center text-xs text-gray-600">
           {t("export.privacy")}
         </p>
       </div>

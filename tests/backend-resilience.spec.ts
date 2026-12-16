@@ -19,7 +19,7 @@ test("download gate survives a Cloudflare bridge outage", async ({ request }) =>
   });
 });
 
-test("download gate health check verifies the bridge and subscriber service", async ({ request }) => {
+test("download gate health check verifies the authenticated tool bridge", async ({ request }) => {
   const response = await request.get("/api/subscribe");
   expect(response.status()).toBe(200);
   await expect(response.json()).resolves.toEqual({ ok: true });

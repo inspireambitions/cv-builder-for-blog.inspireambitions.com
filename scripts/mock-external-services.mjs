@@ -58,9 +58,9 @@ const server = createServer(async (request, response) => {
       const key = JSON.stringify([body.email, body.firstName, body.format]);
       const deduped = emailRequests.has(key);
       emailRequests.set(key, true);
-      return send(response, 200, { sent: true, deduped });
+      return send(response, 200, { sent: true, deduped, contactSaved: true, newsletterRequested: body.career_desk_consent === "yes" });
     }
-    return send(response, 503, { message: "Simulated email outage" });
+    return send(response, 503, { contactSaved: true, message: "Simulated email outage" });
   }
 
   if (request.method === "POST" && url.pathname === "/emails") {
