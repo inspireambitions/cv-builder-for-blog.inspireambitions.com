@@ -28,12 +28,12 @@ async function scenario(mode, payload = { email: 'migration-test@example.com', f
   if (mode === 'missing-config') delete env.IA_CV_EMAIL_BRIDGE_SECRET;
   const fetch = async (url, options) => {
     calls.push({ url, options });
-    if (url.endsWith('/contacts')) return new Response('{}', { status: mode === 'contact-failure' ? 500 : 200 });
     assert.equal(url, 'https://inspireambitions.com/wp-json/ia-mail/v1/cv-welcome');
     if (mode === 'timeout') throw new Error('Controlled timeout');
     if (mode === 'rate-limit') return new Response('{}', { status: 429 });
     if (mode === 'pending') return new Response('{}', { status: 503 });
-    return Response.json({ sent: mode !== 'rejected', deduped: false });
+    const optIn = JSON.parse(options.body).career_desk_consent === "yes";
+    return Response.json({ sent: mode !== 'rejected', contactSaved: mode !== 'contact-failure', newsletterRequested: optIn, deduped: false });
   };
   const helper = load('lib/transactional-email.ts', {}, env, fetch);
   const route = load('app/api/subscribe/route.ts', {
@@ -48,7 +48,7 @@ async function scenario(mode, payload = { email: 'migration-test@example.com', f
   const happy = await scenario('success');
   assert.equal(happy.body.contactSaved, true);
   assert.equal(happy.body.emailSent, true);
-  assert.equal(happy.calls.filter(c => c.url.endsWith('/contacts')).length, 1);
+  assert.equal(happy.calls.filter(c => c.url.endsWith('/contacts')).length, 0);
   assert.equal(happy.calls.filter(c => c.url.endsWith('/cv-welcome')).length, 1);
   assert.equal(happy.calls.some(c => c.url.endsWith('/emails')), false);
   const email = JSON.parse(happy.calls.at(-1).options.body);
@@ -59,7 +59,7 @@ async function scenario(mode, payload = { email: 'migration-test@example.com', f
     const result = await scenario(mode);
     assert.equal(result.status, 200);
     assert.equal(result.body.success, true);
-    assert.equal(result.body.contactSaved, true);
+    assert.equal(result.body.contactSaved, mode === "rejected");
     assert.equal(result.body.emailSent, false);
     assert.match(result.body.warning, /download is ready/);
     assert.ok(result.calls.filter(c => c.url.endsWith('/cv-welcome')).length <= 1);
@@ -71,5 +71,14 @@ async function scenario(mode, payload = { email: 'migration-test@example.com', f
   const invalid = await scenario('success', { email: 'invalid' });
   assert.equal(invalid.status, 400);
   assert.equal(invalid.calls.length, 0);
-  console.log('8 migration scenarios passed: authenticated bridge, subscriber preservation, four send failures, missing configuration, contact outage and invalid input.');
+  assert.equal(email.career_desk_consent, undefined);
+  for (const careerDesk of [false, true, "yes", 1]) {
+    const opt = await scenario("success", {email:email.email,careerDesk,notice:"career-desk-both-2026-12-01"});
+    assert.equal(opt.body.newsletterRequested,careerDesk===true);
+    assert.equal(opt.calls.length,1);
+    assert.equal(JSON.parse(opt.calls[0].options.body).career_desk_consent,careerDesk===true?"yes":undefined);
+  }
+  const stale = await scenario("success",{email:email.email,careerDesk:true,notice:"old"});
+  assert.equal(stale.body.newsletterRequested,false);
+  console.log("Bridge, consent, outage, invalid address and stale notice checks passed.");
 })().catch(error => { console.error(error); process.exitCode = 1; });

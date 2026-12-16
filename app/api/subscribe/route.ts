@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isIP } from "node:net";
 import { sendCVConfirmation, verifyCVEmailBridge } from "@/lib/transactional-email";
 
 export const runtime = "nodejs";
@@ -7,30 +8,21 @@ function isEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(value);
 }
 
-async function resend(path: string, body?: unknown, idempotencyKey?: string) {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) throw new Error("RESEND_API_KEY is not configured");
-
-  const apiBase = process.env.RESEND_API_BASE || "https://api.resend.com";
-  return fetch(`${apiBase}${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(10000),
-  });
+function visitorAddress(req: Request) {
+  const value = req.headers?.get("x-vercel-forwarded-for")?.trim();
+  return value && isIP(value) ? value : undefined;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  // Hosted previews can check the rate-limit input without access to the mail service.
+  if (process.env.VERCEL_ENV === "preview") {
+    return NextResponse.json(
+      { deliveryDisabled: true, visitorAvailable: Boolean(visitorAddress(req)) },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
   try {
     await verifyCVEmailBridge();
-    const response = await resend('/contacts?limit=1');
-    if (!response.ok) throw new Error('Subscriber service check failed');
-
     return NextResponse.json(
       { ok: true },
       { headers: { "Cache-Control": "no-store" } }
@@ -48,6 +40,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if (process.env.VERCEL_ENV === "preview") {
+    return NextResponse.json({ error: "Email delivery is disabled on previews." }, { status: 503 });
+  }
   let payload: Record<string, unknown>;
   try {
     payload = await req.json();
@@ -58,52 +53,28 @@ export async function POST(req: Request) {
     );
   }
 
-  const email = String(payload.email || "").toLowerCase().trim();
-  const firstName = String(payload.firstName || "").trim().slice(0, 80);
-  if (!isEmail(email)) {
+  const email = typeof payload?.email === "string" ? payload.email.toLowerCase().trim() : "";
+  const firstName = typeof payload?.firstName === "string" ? payload.firstName.trim().slice(0, 80) : "";
+  if (email.length > 254 || !isEmail(email)) {
     return NextResponse.json(
       { error: "Enter a valid email address." },
       { status: 400 }
     );
   }
 
-  let contactSaved = false;
-  let emailSent = false;
-
+  const consent = payload.careerDesk === true && payload.notice === "career-desk-both-2026-12-01";
+  let delivery = { contactSaved: false, emailSent: false, newsletterRequested: false };
   try {
-    const segmentId = process.env.RESEND_CV_SEGMENT_ID;
-    const contact = await resend("/contacts", {
-      email,
-      firstName,
-      unsubscribed: false,
-      ...(segmentId ? { segments: [{ id: segmentId }] } : {}),
-    });
-    if (!contact.ok && contact.status !== 409) {
-      throw new Error(await contact.text());
-    }
-    contactSaved = true;
-  } catch (error) {
-    console.error(
-      "Resend contact capture failed",
-      error instanceof Error ? error.message : error
-    );
-  }
-
-  try {
-    await sendCVConfirmation(email, firstName, String(payload.format || "pdf"));
-    emailSent = true;
-  } catch (error) {
-    console.error(
-      "Cloudflare welcome email failed",
-      error instanceof Error ? error.message : error
-    );
+    const visitor = consent ? visitorAddress(req) : undefined;
+    delivery = await sendCVConfirmation(email, firstName, String(payload.format || "pdf"), consent, visitor);
+  } catch {
+    console.error("Download confirmation unavailable");
   }
 
   return NextResponse.json({
     success: true,
-    contactSaved,
-    emailSent,
-    ...(!emailSent
+    ...delivery,
+    ...(!delivery.emailSent
       ? {
           warning:
             "Your download is ready. We could not send the confirmation email, but every download format remains available.",
